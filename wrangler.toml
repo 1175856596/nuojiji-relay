@@ -3,6 +3,12 @@ main = "worker.js"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
+# 自定义域名（原来在面板里手工加的，写进配置后每次部署都不会丢）
+routes = [
+  { pattern = "yzy-sariel330901.site", custom_domain = true },
+  { pattern = "yzy-sariel330901.ccwu.cc", custom_domain = true }
+]
+
 # Outbox + 推送订阅存这个 KV namespace。
 # ⭐ 不写 id：用「Deploy to Cloudflare」一键部署 / wrangler deploy 时会【自动创建】并绑定，
 #    用户零操作（CF 2025 自动资源 provisioning）。
@@ -13,6 +19,30 @@ binding = "OUTBOX"
 # 或部署后在 CF 面板 → Worker → 变量和秘密 添加：
 #   RELAY_SECRET（必填，和 App 里「中继密钥」一致）
 #   VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT（可选，开 Web Push）
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 💡 可选但强烈建议：用 D1 代替 KV，避开 KV 免费版「每天 1,000 次写」的额度墙
+#
+#   免费版 KV 每天只有 1,000 次写 / 1,000 次 list，tick 每轮要写 lock、cursor、
+#   pf:、idx:、o: …，15 分钟一轮就 800+ 次，很容易触发 Cloudflare 的
+#   「已超过每日操作限制」邮件（操作被拦到 UTC 0 点）。
+#   D1 免费版是每天 10 万行写 / 500 万行读，同样的量级完全够用。
+#
+#   开启步骤：
+#     1) Cloudflare 面板 → Storage & Databases → D1 → Create database
+#        名字随意，比如 nuojiji-relay
+#     2) 把下面 4 行前面的 # 去掉，database_id 换成你刚建的 id
+#     3) 重新部署（worker 首次访问会自动建 kv_store 表，也可以手动在
+#        D1 → Console 里执行 schema.sql 中的建表语句）
+#     4) 打开 https://<你的 worker>/health 看一眼，
+#        "store":"d1" 就说明已经切过去了；还是 "kv" 就说明绑定没生效
+#
+#   不填这一段也完全能跑：worker 检测不到 env.DB 就自动退回原来的 KV。
+# ─────────────────────────────────────────────────────────────────────────────
+[[d1_databases]]
+binding = "DB"
+database_name = "nuojiji-relay"
+database_id = "7328ece1-8642-428d-981f-ad28c83a9bd1"
 
 # Phase 2：定时主动生成（角色 App 关闭也能主动找你）。
 # 每分钟 tick：遍历已注册的 pair 重算 impulse，命中就实时调 AI 生成 → outbox + 推送。

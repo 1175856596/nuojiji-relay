@@ -6,6 +6,7 @@ import { createApp } from './src/app.js';
 import { runProactiveTick, shouldRunTickNow } from './src/proactive/tick.js';
 import { runMomentsTick } from './src/moments/momentsTick.js';
 import { runJobsTick } from './src/jobs/jobsTick.js';
+import { wrapEnvWithStores } from './src/store/d1KvStore.js';
 
 // 微信橋接的 Durable Object 類（wrangler.toml 的 [[durable_objects.bindings]] 指向它）
 export { WechatBridge } from './src/wechat/wechatDO.js';
@@ -13,9 +14,13 @@ export { WechatBridge } from './src/wechat/wechatDO.js';
 const app = createApp();
 
 export default {
-    fetch: app.fetch,
+    // 绑定了 D1（env.DB）时，把 env.OUTBOX（KV 接口）换成 D1 实现：
+    // 所有老代码继续 get/put/delete，实际读写落到 D1 的 kv_store 表，
+    // 从此不再吃 KV 免费版「每天 1,000 次写」的额度。没绑 D1 就退回 KV。
+    fetch: (request, env, ctx) => app.fetch(request, wrapEnvWithStores(env), ctx),
     // Phase 2：定时主动生成。wrangler.toml [triggers] crons 配置触发频率。
     async scheduled(event, env, ctx) {
+        env = wrapEnvWithStores(env);
         // 检测间隔（App 设置 / PROACTIVE_TICK_MINUTES，默认 5 分钟）没到就直接返回（省 KV 额度）。
         ctx.waitUntil((async () => {
             if (!(await shouldRunTickNow(env, event?.scheduledTime))) return;
