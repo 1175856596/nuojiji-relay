@@ -5,8 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 # 自定义域名（原来在面板里手工加的，写进配置后每次部署都不会丢）
 routes = [
-  { pattern = "yzy-sariel330901.site", custom_domain = true },
-  { pattern = "yzy-sariel330901.ccwu.cc", custom_domain = true }
+  { pattern = "yzy-sariel330901.site", custom_domain = true }
 ]
 
 # Outbox + 推送订阅存这个 KV namespace。
